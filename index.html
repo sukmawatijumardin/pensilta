@@ -1,0 +1,2251 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#4f46e5" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>PensilTa — Karya Ibu Sukma</title>
+
+  <!-- Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- PDF.js untuk merender file PDF -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <!-- Mammoth.js untuk membaca file Word (.docx) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+  <!-- html2canvas untuk mengekspor dokumen Word/Teks dengan coretan -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <!-- jsPDF untuk menyimpan hasil coretan menjadi file PDF -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      overscroll-behavior: none;
+    }
+
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.45);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.75);
+    }
+
+    #annotation-canvas {
+      touch-action: none;
+    }
+
+    .docx-content {
+      color: #1e293b;
+      line-height: 1.65;
+      font-size: 15px;
+      word-wrap: break-word;
+    }
+    .docx-content h1 { font-size: 1.85em; font-weight: 700; margin: 0.75em 0 0.4em; color: #0f172a; }
+    .docx-content h2 { font-size: 1.45em; font-weight: 600; margin: 0.7em 0 0.35em; color: #0f172a; }
+    .docx-content h3 { font-size: 1.2em; font-weight: 600; margin: 0.6em 0 0.3em; color: #1e293b; }
+    .docx-content p { margin-bottom: 0.75em; }
+    .docx-content ul, .docx-content ol { padding-left: 1.5em; margin-bottom: 0.75em; }
+    .docx-content ul { list-style-type: disc; }
+    .docx-content ol { list-style-type: decimal; }
+    .docx-content table { width: 100%; border-collapse: collapse; margin: 1em 0; }
+    .docx-content th, .docx-content td { border: 1px solid #cbd5e1; padding: 8px 10px; text-align: left; }
+    .docx-content th { background-color: #f8fafc; font-weight: 600; }
+    .docx-content img { max-width: 100%; height: auto; border-radius: 6px; margin: 0.5em 0; }
+
+    .paper-grid {
+      background-image: linear-gradient(to right, rgba(148, 163, 184, 0.2) 1px, transparent 1px),
+                        linear-gradient(to bottom, rgba(148, 163, 184, 0.2) 1px, transparent 1px);
+      background-size: 28px 28px;
+    }
+    .paper-lined {
+      background-image: linear-gradient(to bottom, transparent 31px, rgba(148, 163, 184, 0.3) 32px);
+      background-size: 100% 32px;
+    }
+
+    @keyframes slideUpFade {
+      from { opacity: 0; transform: translate(-50%, 14px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+    .toast-enter {
+      animation: slideUpFade 0.22s ease-out forwards;
+    }
+
+    @keyframes sheetUp {
+      from { transform: translateY(100%); opacity: 0.6; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .bottom-sheet-enter {
+      animation: sheetUp 0.22s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+    }
+
+    .pb-safe {
+      padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+    }
+    .pt-safe {
+      padding-top: env(safe-area-inset-top);
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 h-[100dvh] w-screen overflow-hidden flex flex-col select-none transition-colors duration-200">
+
+  <!-- ==================== ANDROID MATERIAL 3 APP BAR ==================== -->
+  <header class="pt-safe bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200/80 dark:border-slate-800 px-3 min-h-[3.5rem] py-1.5 flex items-center justify-between gap-2 z-30 shrink-0 shadow-xs">
+    <!-- Kiri: Ikon Aplikasi & Info Dokumen -->
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="w-9 h-9 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex items-center justify-center shadow-sm shrink-0">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L6.832 19.82a4.5 4.5 0 01-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 011.13-1.897L16.863 4.487zm0 0L19.5 7.125" />
+        </svg>
+      </div>
+      <div class="min-w-0">
+        <div class="flex items-center gap-1.5">
+          <h1 class="font-bold text-sm tracking-tight text-slate-900 dark:text-white leading-none">PensilTa</h1>
+          <span id="file-type-badge" class="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-300">
+            Kertas
+          </span>
+        </div>
+        <p class="text-[10px] font-medium text-indigo-600 dark:text-indigo-400 leading-tight mt-0.5">
+          Karya Ibu Sukma
+        </p>
+        <p id="file-name-display" class="text-[10px] text-slate-500 dark:text-slate-400 truncate max-w-[130px] sm:max-w-[260px] leading-tight">
+          Kertas Kosong (A4)
+        </p>
+      </div>
+    </div>
+
+    <!-- Kanan: Undo, Redo, Database Spreadsheet, Ekspor, Menu Titik Tiga -->
+    <div class="flex items-center gap-1">
+      <input
+        type="file"
+        id="file-input"
+        class="hidden"
+        accept=".pdf,.docx,.png,.jpg,.jpeg,.webp,.gif,.svg,.txt,.md,.csv,.json"
+      />
+
+      <button id="btn-undo-top" onclick="undo()" title="Urungkan" class="w-9 h-9 rounded-full flex items-center justify-center text-slate-600 dark:text-slate-300 active:bg-slate-200 dark:active:bg-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3" />
+        </svg>
+      </button>
+
+      <button id="btn-redo-top" onclick="redo()" title="Ulangi" class="w-9 h-9 rounded-full flex items-center justify-center text-slate-600 dark:text-slate-300 active:bg-slate-200 dark:active:bg-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 15l6-6m0 0l-6-6m6 6H9a6 6 0 000 12h3" />
+        </svg>
+      </button>
+
+      <!-- Tombol Cloud Database Spreadsheet -->
+      <button onclick="openCloudSheet()" title="Database Google Spreadsheet" class="relative w-9 h-9 rounded-full flex items-center justify-center text-indigo-600 dark:text-indigo-400 active:bg-indigo-100 dark:active:bg-indigo-950 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15a4.5 4.5 0 004.5 4.5H18a3.75 3.75 0 001.332-7.257 3 3 0 00-3.758-3.848 5.25 5.25 0 00-10.233 2.33A4.502 4.502 0 002.25 15z" />
+        </svg>
+        <span id="cloud-status-dot" class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-slate-400 ring-2 ring-white dark:ring-slate-900"></span>
+      </button>
+
+      <!-- Tombol Unduh / Ekspor Lokal -->
+      <button onclick="openBottomSheet('export-sheet')" title="Unduh ke Perangkat" class="w-9 h-9 rounded-full flex items-center justify-center text-emerald-600 dark:text-emerald-400 active:bg-emerald-100 dark:active:bg-emerald-950 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+        </svg>
+      </button>
+
+      <!-- Menu Lainnya (Titik Tiga Android) -->
+      <button onclick="openBottomSheet('more-sheet')" title="Menu Lainnya" class="w-9 h-9 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-200 dark:active:bg-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.75a.75.75 0 110-1.5.75.75 0 010 1.5zM12 12.75a.75.75 0 110-1.5.75.75 0 010 1.5zM12 18.75a.75.75 0 110-1.5.75.75 0 010 1.5z" />
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ==================== AREA VIEWPORT DOKUMEN ==================== -->
+  <main
+    id="viewport"
+    class="flex-1 overflow-auto relative flex flex-col items-center p-3 sm:p-6 pb-28 transition-colors"
+  >
+    <!-- Overlay Drag & Drop File -->
+    <div
+      id="drop-overlay"
+      class="hidden fixed inset-0 bg-indigo-600/20 backdrop-blur-sm z-50 flex items-center justify-center p-6 pointer-events-none"
+    >
+      <div class="bg-white dark:bg-slate-900 border-2 border-dashed border-indigo-500 rounded-3xl px-8 py-10 text-center shadow-2xl max-w-sm">
+        <div class="w-14 h-14 rounded-2xl bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mx-auto mb-3">
+          <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m6.75 12l-3-3m0 0l-3 3m3-3v6m-1.5-15H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+          </svg>
+        </div>
+        <h3 class="text-base font-bold text-slate-900 dark:text-white">Lepaskan File di Sini</h3>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">PDF, Word (.docx), Gambar, & Teks</p>
+      </div>
+    </div>
+
+    <!-- Chip Info Gestur Android (Bisa ditutup) -->
+    <div id="welcome-hint" class="mb-3 max-w-md w-full bg-indigo-50/90 dark:bg-indigo-950/60 border border-indigo-200/70 dark:border-indigo-800/70 rounded-2xl px-3.5 py-2 flex items-center justify-between gap-2 shadow-xs">
+      <div class="flex items-center gap-2 text-xs text-indigo-900 dark:text-indigo-200">
+        <span class="w-2 h-2 rounded-full bg-indigo-500 shrink-0"></span>
+        <span><strong>Tips:</strong> Ketuk ikon <strong>Awan</strong> di atas untuk simpan/buka coretan dari <strong>Google Spreadsheet</strong>.</span>
+      </div>
+      <button onclick="document.getElementById('welcome-hint').remove()" class="text-indigo-500 p-1">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+
+    <!-- Wrapper Skala Proporsional Dokumen -->
+    <div id="stage-outer" class="relative my-auto">
+      <div
+        id="document-stage"
+        class="relative bg-white shadow-xl ring-1 ring-slate-900/10 dark:ring-white/10 rounded-lg overflow-hidden origin-top-left"
+        style="width: 794px; height: 1123px;"
+      >
+        <!-- Layer 1: Kanvas untuk PDF, Gambar, atau Snapshot Cloud -->
+        <canvas id="bg-canvas" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+
+        <!-- Layer 2: Konten HTML untuk Word (.docx), Teks, atau Kertas Kosong -->
+        <div id="doc-html-layer" class="absolute inset-0 w-full h-full bg-white p-10 sm:p-14 overflow-hidden pointer-events-none"></div>
+
+        <!-- Layer 3: Kanvas Transparan untuk Coretan Pengguna -->
+        <canvas id="annotation-canvas" class="absolute inset-0 w-full h-full cursor-crosshair z-10"></canvas>
+
+        <!-- Input Teks Mengambang -->
+        <input
+          type="text"
+          id="floating-text-input"
+          placeholder="Ketik lalu tekan Enter..."
+          class="hidden absolute z-20 bg-white/95 border-2 border-indigo-500 rounded-lg px-2.5 py-1 outline-none shadow-lg text-slate-900 min-w-[150px]"
+        />
+      </div>
+    </div>
+
+    <!-- ===== KONTROL PILL MENGAMBANG (Halaman & Zoom) ===== -->
+    <div class="fixed bottom-[84px] left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200/80 dark:border-slate-700/80 shadow-lg rounded-full px-2.5 py-1">
+      <div id="page-controls" class="flex items-center gap-0.5 pr-1.5 border-r border-slate-200 dark:border-slate-700">
+        <button id="btn-prev-page" onclick="changePage(-1)" class="w-7 h-7 rounded-full flex items-center justify-center active:bg-slate-200 dark:active:bg-slate-700 disabled:opacity-30">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5"/></svg>
+        </button>
+        <span id="page-indicator" class="text-[11px] font-semibold tabular-nums px-1 text-slate-700 dark:text-slate-200">1 / 1</span>
+        <button id="btn-next-page" onclick="changePage(1)" class="w-7 h-7 rounded-full flex items-center justify-center active:bg-slate-200 dark:active:bg-slate-700 disabled:opacity-30">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5"/></svg>
+        </button>
+      </div>
+      <div class="flex items-center gap-0.5">
+        <button onclick="adjustZoom(-0.15)" class="w-7 h-7 rounded-full flex items-center justify-center active:bg-slate-200 dark:active:bg-slate-700">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 12h-15"/></svg>
+        </button>
+        <button onclick="fitToViewport()" id="zoom-label" class="text-[11px] font-semibold tabular-nums px-1.5 py-0.5 rounded-full active:bg-slate-200 dark:active:bg-slate-700 min-w-[44px] text-center">100%</button>
+        <button onclick="adjustZoom(0.15)" class="w-7 h-7 rounded-full flex items-center justify-center active:bg-slate-200 dark:active:bg-slate-700">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- ===== ANDROID FLOATING ACTION BUTTON (FAB) BUKA FILE ===== -->
+    <button
+      onclick="haptic(12); document.getElementById('file-input').click()"
+      title="Buka PDF, Word, Gambar, Teks"
+      class="fixed bottom-[82px] right-4 z-20 flex items-center gap-2 px-4 h-12 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white shadow-xl shadow-indigo-600/30 transition"
+    >
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+      </svg>
+      <span class="text-xs font-semibold hidden sm:inline">Buka File</span>
+    </button>
+  </main>
+
+  <!-- ==================== ANDROID MATERIAL 3 BOTTOM TOOL DOCK ==================== -->
+  <nav class="pb-safe bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 px-2 pt-1.5 z-30 shrink-0 shadow-[0_-4px_20px_rgba(0,0,0,0.05)]">
+    <div class="max-w-xl mx-auto flex items-center justify-around gap-1 overflow-x-auto no-scrollbar">
+      <!-- Pensil -->
+      <button data-tool="pencil" onclick="setTool('pencil')" class="tool-btn flex-1 min-w-[52px] py-1.5 rounded-2xl flex flex-col items-center justify-center gap-0.5 transition active:scale-95">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L6.832 19.82a4.5 4.5 0 01-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 011.13-1.897L16.863 4.487z" />
+        </svg>
+        <span class="text-[10px] font-medium">Pensil</span>
+      </button>
+
+      <!-- Stabilo -->
+      <button data-tool="highlighter" onclick="setTool('highlighter')" class="tool-btn flex-1 min-w-[52px] py-1.5 rounded-2xl flex flex-col items-center justify-center gap-0.5 transition active:scale-95">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9.53 16.122a3 3 0 00-5.78 1.128 2.25 2.25 0 01-2.4 2.245 4.5 4.5 0 008.4-2.245c0-.399-.078-.78-.22-1.128zm0 0a15.998 15.998 0 003.388-1.62m-5.043-.025a15.994 15.994 0 011.622-3.395m3.42 3.42a15.995 15.995 0 004.764-4.648l3.876-5.814a1.151 1.151 0 00-1.597-1.597L14.146 6.32a15.996 15.996 0 00-4.649 4.763m3.42 3.42a6.776 6.776 0 00-3.42-3.42" />
+        </svg>
+        <span class="text-[10px] font-medium">Stabilo</span>
+      </button>
+
+      <!-- Penghapus -->
+      <button data-tool="eraser" onclick="setTool('eraser')" class="tool-btn flex-1 min-w-[52px] py-1.5 rounded-2xl flex flex-col items-center justify-center gap-0.5 transition active:scale-95">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 9.75L14.25 12m0 0l2.25 2.25M14.25 12l2.25-2.25M14.25 12L12 14.25m-2.58 4.92l-6.375-6.375a1.125 1.125 0 010-1.59L9.42 4.83c.211-.211.498-.33.796-.33H19.5a2.25 2.25 0 012.25 2.25v10.5a2.25 2.25 0 01-2.25 2.25h-9.284c-.298 0-.585-.119-.796-.33z" />
+        </svg>
+        <span class="text-[10px] font-medium">Hapus</span>
+      </button>
+
+      <!-- Teks -->
+      <button data-tool="text" onclick="setTool('text')" class="tool-btn flex-1 min-w-[52px] py-1.5 rounded-2xl flex flex-col items-center justify-center gap-0.5 transition active:scale-95">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 6.75V5.25A1.5 1.5 0 016 3.75h12a1.5 1.5 0 011.5 1.5v1.5M12 3.75v16.5m-3.75 0h7.5" />
+        </svg>
+        <span class="text-[10px] font-medium">Teks</span>
+      </button>
+
+      <!-- Bentuk -->
+      <button data-tool="shape" onclick="openBottomSheet('shape-sheet')" class="tool-btn flex-1 min-w-[52px] py-1.5 rounded-2xl flex flex-col items-center justify-center gap-0.5 transition active:scale-95">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M5.25 7.5A2.25 2.25 0 017.5 5.25h9a2.25 2.25 0 012.25 2.25v9a2.25 2.25 0 01-2.25 2.25h-9a2.25 2.25 0 01-2.25-2.25v-9z" />
+        </svg>
+        <span class="text-[10px] font-medium">Bentuk</span>
+      </button>
+
+      <!-- Geser -->
+      <button data-tool="pan" onclick="setTool('pan')" class="tool-btn flex-1 min-w-[52px] py-1.5 rounded-2xl flex flex-col items-center justify-center gap-0.5 transition active:scale-95">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M10.05 4.575a1.575 1.575 0 10-3.15 0v3m3.15-3v-1.5a1.575 1.575 0 013.15 0v1.5m-3.15 0l.075 5.925m3.075.75V4.575m0 0a1.575 1.575 0 013.15 0V15M6.9 7.575a1.575 1.575 0 10-3.15 0v8.175a6.75 6.75 0 006.75 6.75h2.018a5.25 5.25 0 003.712-1.538l1.732-1.732a5.25 5.25 0 001.538-3.712l.003-2.024a.668.668 0 01.198-.471 1.575 1.575 0 10-2.228-2.228 3.818 3.818 0 00-1.12 2.687M6.9 7.575V12m6.27 4.318A4.49 4.49 0 0116.35 15" />
+        </svg>
+        <span class="text-[10px] font-medium">Geser</span>
+      </button>
+
+      <!-- Warna & Ketebalan -->
+      <button onclick="openBottomSheet('style-sheet')" class="flex-1 min-w-[52px] py-1.5 rounded-2xl flex flex-col items-center justify-center gap-0.5 bg-slate-100 dark:bg-slate-800 active:scale-95 transition">
+        <span id="active-color-dot" class="w-5 h-5 rounded-full border-2 border-white dark:border-slate-900 shadow-sm" style="background-color: #ef4444;"></span>
+        <span id="active-size-label" class="text-[10px] font-semibold text-slate-600 dark:text-slate-300">3px</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ==================== BACKDROP BOTTOM SHEET ==================== -->
+  <div id="sheet-backdrop" onclick="closeAllSheets()" class="hidden fixed inset-0 bg-slate-950/45 backdrop-blur-[1px] z-40"></div>
+
+  <!-- ==================== BOTTOM SHEET: DATABASE GOOGLE SPREADSHEET ==================== -->
+  <div id="cloud-sheet" class="hidden fixed bottom-0 left-0 right-0 max-w-lg mx-auto bg-white dark:bg-slate-900 rounded-t-3xl shadow-2xl border-t border-slate-200 dark:border-slate-800 p-5 pb-safe z-50 bottom-sheet-enter max-h-[88vh] flex flex-col">
+    <div class="w-10 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto mb-3 shrink-0"></div>
+
+    <div class="flex items-center justify-between mb-3 shrink-0">
+      <div>
+        <h3 class="text-base font-bold text-slate-900 dark:text-white">Database Google Spreadsheet</h3>
+        <p id="cloud-conn-label" class="text-xs text-slate-500 dark:text-slate-400">Belum terhubung ke Web App Spreadsheet</p>
+      </div>
+      <button onclick="closeAllSheets()" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+
+    <!-- Tab Navigasi Cloud -->
+    <div class="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 mb-4 shrink-0">
+      <button onclick="switchCloudTab('save')" id="tab-btn-save" class="cloud-tab-btn py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs transition">
+        Simpan
+      </button>
+      <button onclick="switchCloudTab('list')" id="tab-btn-list" class="cloud-tab-btn py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-400 transition">
+        Daftar File
+      </button>
+      <button onclick="switchCloudTab('setup')" id="tab-btn-setup" class="cloud-tab-btn py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-400 transition">
+        Koneksi DB
+      </button>
+    </div>
+
+    <!-- Konten Tab 1: Simpan ke Spreadsheet -->
+    <div id="cloud-tab-save" class="space-y-3 overflow-y-auto">
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Judul Dokumen</label>
+        <input
+          type="text"
+          id="cloud-doc-title"
+          placeholder="Contoh: Koreksi Tugas Kelas 5A"
+          class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm outline-none focus:border-indigo-500"
+        />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Nama Pembuat / Guru</label>
+        <input
+          type="text"
+          id="cloud-doc-author"
+          value="Ibu Sukma"
+          class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm outline-none focus:border-indigo-500"
+        />
+      </div>
+
+      <div class="pt-1 flex flex-col gap-2">
+        <button onclick="saveToSpreadsheet(false)" class="w-full py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-semibold text-sm shadow-md shadow-indigo-600/20 transition">
+          Simpan ke Google Spreadsheet
+        </button>
+        <button id="btn-save-as-new" onclick="saveToSpreadsheet(true)" class="hidden w-full py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold text-xs transition">
+          Simpan sebagai Salinan Baru
+        </button>
+      </div>
+    </div>
+
+    <!-- Konten Tab 2: Daftar Dokumen di Spreadsheet -->
+    <div id="cloud-tab-list" class="hidden flex-1 overflow-y-auto space-y-2.5 min-h-[200px]">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Dokumen Tersimpan di Cloud</span>
+        <button onclick="fetchSpreadsheetDocs()" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-950">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>
+          Muat Ulang
+        </button>
+      </div>
+      <div id="cloud-docs-container" class="space-y-2 pb-2">
+        <div class="text-center py-8 text-xs text-slate-400">Belum ada data dimuat.</div>
+      </div>
+    </div>
+
+    <!-- Konten Tab 3: Setup Koneksi URL Backend -->
+    <div id="cloud-tab-setup" class="hidden space-y-3 overflow-y-auto">
+      <div class="p-3 rounded-2xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200/70 dark:border-indigo-800/70 text-xs text-indigo-900 dark:text-indigo-200 leading-relaxed">
+        Tempel URL <strong>Web App Google Apps Script</strong> dari Google Spreadsheet Anda. Klik tombol tes di bawah untuk membuat tabel database secara otomatis.
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">URL Web App Backend (Apps Script)</label>
+        <input
+          type="url"
+          id="gas-url-input"
+          value="https://script.google.com/macros/s/AKfycby37xW6x1QkYCrIMxZZ9gMumAiT0SprumEFz1U5HGNuwxfW9NeHXA2ccy5NLjq851Eg/exec"
+          placeholder="https://script.google.com/macros/s/.../exec"
+          class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono outline-none focus:border-indigo-500"
+        />
+      </div>
+      <button onclick="saveAndTestGasUrl()" class="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-semibold text-sm shadow-md shadow-emerald-600/20 transition">
+        Hubungkan & Setup Database Otomatis
+      </button>
+      <a
+        id="open-spreadsheet-link"
+        href="#"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="hidden w-full py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 font-semibold text-xs text-center block transition"
+      >
+        Buka File Google Spreadsheet
+      </a>
+    </div>
+  </div>
+
+  <!-- ==================== BOTTOM SHEET 1: WARNA & KETEBALAN ==================== -->
+  <div id="style-sheet" class="hidden fixed bottom-0 left-0 right-0 max-w-lg mx-auto bg-white dark:bg-slate-900 rounded-t-3xl shadow-2xl border-t border-slate-200 dark:border-slate-800 p-5 pb-safe z-50 bottom-sheet-enter">
+    <div class="w-10 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto mb-4"></div>
+    <div class="flex items-center justify-between mb-3">
+      <span class="text-sm font-bold text-slate-800 dark:text-white">Warna & Ketebalan Tinta</span>
+      <label class="text-xs text-indigo-600 dark:text-indigo-400 font-semibold cursor-pointer flex items-center gap-1.5 bg-indigo-50 dark:bg-indigo-950/60 px-2.5 py-1 rounded-full">
+        <span>Kustom</span>
+        <input type="color" id="custom-color-input" value="#ef4444" class="w-4 h-4 rounded-full cursor-pointer border-0 bg-transparent p-0" onchange="setColor(this.value)" />
+      </label>
+    </div>
+
+    <div class="grid grid-cols-6 gap-3 mb-5 justify-items-center" id="color-swatches">
+      <button onclick="setColor('#0f172a')" class="w-9 h-9 rounded-full bg-slate-900 ring-offset-2 dark:ring-offset-slate-900 transition active:scale-90" data-color="#0f172a" title="Hitam"></button>
+      <button onclick="setColor('#ef4444')" class="w-9 h-9 rounded-full bg-red-500 ring-2 ring-indigo-500 ring-offset-2 dark:ring-offset-slate-900 transition active:scale-90" data-color="#ef4444" title="Merah"></button>
+      <button onclick="setColor('#2563eb')" class="w-9 h-9 rounded-full bg-blue-600 ring-offset-2 dark:ring-offset-slate-900 transition active:scale-90" data-color="#2563eb" title="Biru"></button>
+      <button onclick="setColor('#16a34a')" class="w-9 h-9 rounded-full bg-green-600 ring-offset-2 dark:ring-offset-slate-900 transition active:scale-90" data-color="#16a34a" title="Hijau"></button>
+      <button onclick="setColor('#eab308')" class="w-9 h-9 rounded-full bg-yellow-400 ring-offset-2 dark:ring-offset-slate-900 transition active:scale-90" data-color="#eab308" title="Kuning"></button>
+      <button onclick="setColor('#9333ea')" class="w-9 h-9 rounded-full bg-purple-600 ring-offset-2 dark:ring-offset-slate-900 transition active:scale-90" data-color="#9333ea" title="Ungu"></button>
+    </div>
+
+    <div class="mb-2 flex items-center justify-between">
+      <span class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Ukuran Goresan</span>
+      <span id="size-slider-value" class="text-xs font-bold text-indigo-600 dark:text-indigo-400">3 px</span>
+    </div>
+    <input id="size-slider" type="range" min="1" max="36" value="3" oninput="setStrokeSize(this.value)" class="w-full h-2 accent-indigo-600 cursor-pointer" />
+
+    <div class="mt-4 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
+      <div id="brush-preview" class="rounded-full transition-all" style="width: 6px; height: 6px; background-color: #ef4444;"></div>
+    </div>
+  </div>
+
+  <!-- ==================== BOTTOM SHEET 2: PILIHAN BENTUK ==================== -->
+  <div id="shape-sheet" class="hidden fixed bottom-0 left-0 right-0 max-w-lg mx-auto bg-white dark:bg-slate-900 rounded-t-3xl shadow-2xl border-t border-slate-200 dark:border-slate-800 p-5 pb-safe z-50 bottom-sheet-enter">
+    <div class="w-10 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto mb-4"></div>
+    <h3 class="text-sm font-bold text-slate-800 dark:text-white mb-3">Pilih Bentuk</h3>
+    <div class="grid grid-cols-4 gap-2.5">
+      <button onclick="selectShape('line')" class="p-3.5 rounded-2xl bg-slate-100 dark:bg-slate-800 active:bg-indigo-100 dark:active:bg-indigo-950 flex flex-col items-center gap-1.5">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M4 20L20 4"/></svg>
+        <span class="text-xs font-medium">Garis</span>
+      </button>
+      <button onclick="selectShape('arrow')" class="p-3.5 rounded-2xl bg-slate-100 dark:bg-slate-800 active:bg-indigo-100 dark:active:bg-indigo-950 flex flex-col items-center gap-1.5">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 19.5l15-15m0 0H8.25m11.25 0v11.25"/></svg>
+        <span class="text-xs font-medium">Panah</span>
+      </button>
+      <button onclick="selectShape('rect')" class="p-3.5 rounded-2xl bg-slate-100 dark:bg-slate-800 active:bg-indigo-100 dark:active:bg-indigo-950 flex flex-col items-center gap-1.5">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/></svg>
+        <span class="text-xs font-medium">Kotak</span>
+      </button>
+      <button onclick="selectShape('circle')" class="p-3.5 rounded-2xl bg-slate-100 dark:bg-slate-800 active:bg-indigo-100 dark:active:bg-indigo-950 flex flex-col items-center gap-1.5">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>
+        <span class="text-xs font-medium">Lingkaran</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== BOTTOM SHEET 3: SIMPAN / EKSPOR LOKAL ==================== -->
+  <div id="export-sheet" class="hidden fixed bottom-0 left-0 right-0 max-w-lg mx-auto bg-white dark:bg-slate-900 rounded-t-3xl shadow-2xl border-t border-slate-200 dark:border-slate-800 p-5 pb-safe z-50 bottom-sheet-enter">
+    <div class="w-10 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto mb-4"></div>
+    <h3 class="text-sm font-bold text-slate-800 dark:text-white mb-3">Simpan & Unduh Hasil</h3>
+    <div class="space-y-2">
+      <button onclick="closeAllSheets(); openCloudSheet('save');" class="w-full p-3.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 flex items-center justify-between active:scale-[0.99] transition">
+        <div class="text-left">
+          <div class="text-sm font-bold text-indigo-700 dark:text-indigo-300">Simpan ke Google Spreadsheet</div>
+          <div class="text-xs text-indigo-600/80 dark:text-indigo-400/80">Coretan dapat dibuka & diedit ulang kapan saja</div>
+        </div>
+        <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-indigo-600 text-white">CLOUD</span>
+      </button>
+      <button onclick="closeAllSheets(); exportAllAsPDF();" class="w-full p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 flex items-center justify-between active:scale-[0.99] transition">
+        <div class="text-left">
+          <div class="text-sm font-bold text-emerald-700 dark:text-emerald-300">Unduh sebagai PDF</div>
+          <div class="text-xs text-emerald-600/80 dark:text-emerald-400/80">Semua halaman + coretan digabung</div>
+        </div>
+        <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-600 text-white">PDF</span>
+      </button>
+      <button onclick="closeAllSheets(); exportCurrentAsPNG();" class="w-full p-3.5 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-between active:scale-[0.99] transition">
+        <div class="text-left">
+          <div class="text-sm font-bold text-slate-800 dark:text-white">Unduh Gambar (PNG)</div>
+          <div class="text-xs text-slate-500 dark:text-slate-400">Hanya halaman yang sedang tampil</div>
+        </div>
+        <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-300 dark:bg-slate-700 text-slate-700 dark:text-slate-200">PNG</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== BOTTOM SHEET 4: MENU LAINNYA (ANDROID) ==================== -->
+  <div id="more-sheet" class="hidden fixed bottom-0 left-0 right-0 max-w-lg mx-auto bg-white dark:bg-slate-900 rounded-t-3xl shadow-2xl border-t border-slate-200 dark:border-slate-800 p-5 pb-safe z-50 bottom-sheet-enter max-h-[85vh] overflow-y-auto">
+    <div class="w-10 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto mb-4"></div>
+    <h3 class="text-sm font-bold text-slate-800 dark:text-white mb-3">Pengaturan & Dokumen</h3>
+
+    <div class="space-y-2">
+      <!-- Database Spreadsheet -->
+      <button onclick="closeAllSheets(); openCloudSheet('list');" class="w-full p-3 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 flex items-center justify-between">
+        <div class="text-left">
+          <div class="text-sm font-bold">Database Google Spreadsheet</div>
+          <div class="text-xs opacity-80">Kelola file tersimpan & koneksi backend</div>
+        </div>
+        <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-indigo-600 text-white">Buka</span>
+      </button>
+
+      <!-- Mode Stylus / Palm Rejection -->
+      <button onclick="toggleStylusOnly()" class="w-full p-3 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-between">
+        <div class="text-left">
+          <div class="text-sm font-semibold">Mode Stylus / S-Pen (Anti Sentuh Telapak)</div>
+          <div class="text-xs text-slate-500 dark:text-slate-400">Jari menggeser halaman, hanya pena yang mencoret</div>
+        </div>
+        <span id="stylus-badge" class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-300 dark:bg-slate-700 text-slate-700 dark:text-slate-300">OFF</span>
+      </button>
+
+      <!-- Kertas Baru -->
+      <div class="p-3 rounded-2xl bg-slate-100 dark:bg-slate-800">
+        <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2">Buat Kertas Kosong Baru</div>
+        <div class="grid grid-cols-3 gap-2">
+          <button onclick="createBlankPaper('plain'); closeAllSheets();" class="py-2 px-2 rounded-xl bg-white dark:bg-slate-900 text-xs font-semibold shadow-xs">Polos</button>
+          <button onclick="createBlankPaper('lined'); closeAllSheets();" class="py-2 px-2 rounded-xl bg-white dark:bg-slate-900 text-xs font-semibold shadow-xs">Bergaris</button>
+          <button onclick="createBlankPaper('grid'); closeAllSheets();" class="py-2 px-2 rounded-xl bg-white dark:bg-slate-900 text-xs font-semibold shadow-xs">Kotak</button>
+        </div>
+      </div>
+
+      <!-- Tema Gelap / Terang -->
+      <button onclick="toggleTheme()" class="w-full p-3 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-between">
+        <span class="text-sm font-semibold">Ganti Tema Terang / Gelap</span>
+        <span class="text-xs font-medium text-indigo-600 dark:text-indigo-400">Ubah</span>
+      </button>
+
+      <!-- Bersihkan Halaman -->
+      <button onclick="closeAllSheets(); openClearModal();" class="w-full p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-between">
+        <span class="text-sm font-semibold">Bersihkan Coretan Halaman Ini</span>
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79" />
+        </svg>
+      </button>
+
+      <!-- Pasang di HP Android -->
+      <button onclick="closeAllSheets(); document.getElementById('install-modal').classList.remove('hidden');" class="w-full p-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-between">
+        <div class="text-left">
+          <div class="text-sm font-semibold">Pasang di Layar Utama HP Android</div>
+          <div class="text-xs text-slate-500 dark:text-slate-400">Gunakan layar penuh layaknya aplikasi APK</div>
+        </div>
+        <svg class="w-5 h-5 text-indigo-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 1.5H8.25A2.25 2.25 0 006 3.75v16.5a2.25 2.25 0 002.25 2.25h7.5A2.25 2.25 0 0018 20.25V3.75a2.25 2.25 0 00-2.25-2.25H13.5m-3 0V3h3V1.5m-3 0h3" />
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL PANDUAN PASANG DI HP ANDROID ==================== -->
+  <div id="install-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-700 max-w-sm w-full p-6">
+      <h3 class="text-base font-bold text-slate-900 dark:text-white">Cara Pasang di HP Android</h3>
+      <ol class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-3 space-y-2.5 list-decimal pl-4">
+        <li>Buka aplikasi ini menggunakan browser <strong>Google Chrome</strong> di HP Android Anda.</li>
+        <li>Ketuk ikon menu <strong>titik tiga (?)</strong> di pojok kanan atas Chrome.</li>
+        <li>Pilih <strong>"Tambahkan ke layar utama"</strong> (<em>Add to Home Screen</em>) lalu ketuk <strong>Pasang</strong>.</li>
+        <li>Ikon <strong>PensilTa</strong> akan muncul di layar HP Anda dan berjalan layar penuh!</li>
+      </ol>
+      <div class="mt-5 flex justify-end">
+        <button onclick="document.getElementById('install-modal').classList.add('hidden')" class="px-5 py-2 rounded-full text-sm font-semibold bg-indigo-600 text-white active:scale-95 transition">
+          Mengerti
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL KONFIRMASI BERSIHKAN HALAMAN ==================== -->
+  <div id="clear-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-700 max-w-sm w-full p-6">
+      <h3 class="text-base font-bold text-slate-900 dark:text-white">Bersihkan Halaman Ini?</h3>
+      <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-2">
+        Semua coretan pada halaman aktif akan dihapus. Dokumen asli tetap aman dan tidak berubah.
+      </p>
+      <div class="mt-5 flex justify-end gap-2">
+        <button onclick="closeClearModal()" class="px-4 py-2 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+          Batal
+        </button>
+        <button onclick="confirmClearPage()" class="px-4 py-2 rounded-full text-xs font-semibold bg-rose-600 text-white active:scale-95 transition">
+          Ya, Bersihkan
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== LOADING OVERLAY ==================== -->
+  <div id="loading-overlay" class="hidden fixed inset-0 bg-slate-950/50 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 px-6 py-5 flex items-center gap-3.5 max-w-xs w-full">
+      <div class="w-6 h-6 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin shrink-0"></div>
+      <span id="loading-text" class="text-xs font-semibold text-slate-700 dark:text-slate-200">Memproses...</span>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST NOTIFICATION ==================== -->
+  <div id="toast-container" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none"></div>
+
+  <!-- ==================== SCRIPT UTAMA PENSILTA ==================== -->
+  <script>
+    // Konfigurasi Worker PDF.js
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    // URL Backend Web App Google Apps Script Default
+    const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycby37xW6x1QkYCrIMxZZ9gMumAiT0SprumEFz1U5HGNuwxfW9NeHXA2ccy5NLjq851Eg/exec';
+    const STORAGE_KEY_GAS_URL = 'pensilta_gas_webapp_url';
+    const STORAGE_KEY_AUTHOR = 'pensilta_default_author';
+
+    // State Global Aplikasi
+    const state = {
+      gasUrl: localStorage.getItem(STORAGE_KEY_GAS_URL) || DEFAULT_GAS_URL,
+      cloudConnected: false,
+      currentDocId: null,
+      docType: 'blank',
+      paperStyle: 'plain',
+      fileName: 'Kertas Kosong (A4)',
+      pdfDoc: null,
+      imageObj: null,
+      cloudSnapshots: {},
+      totalPages: 1,
+      currentPage: 1,
+      pagesData: {},
+      baseWidth: 794,
+      baseHeight: 1123,
+      zoom: 1,
+      tool: 'pencil',
+      lastShape: 'rect',
+      color: '#ef4444',
+      strokeSize: 3,
+      stylusOnly: false,
+      isDrawing: false,
+      isPanning: false,
+      isPinching: false,
+      currentStroke: null,
+      panStart: { x: 0, y: 0, scrollLeft: 0, scrollTop: 0 },
+      activePointers: new Map(),
+      pinchStartDist: 0,
+      pinchStartZoom: 1,
+      pinchStartMid: { x: 0, y: 0 },
+      pinchStartScroll: { left: 0, top: 0 }
+    };
+
+    // Referensi Elemen DOM Utama
+    const viewport = document.getElementById('viewport');
+    const stageOuter = document.getElementById('stage-outer');
+    const docStage = document.getElementById('document-stage');
+    const bgCanvas = document.getElementById('bg-canvas');
+    const bgCtx = bgCanvas.getContext('2d');
+    const docHtmlLayer = document.getElementById('doc-html-layer');
+    const annCanvas = document.getElementById('annotation-canvas');
+    const annCtx = annCanvas.getContext('2d');
+    const textInput = document.getElementById('floating-text-input');
+    const fileInput = document.getElementById('file-input');
+
+    // Inisialisasi saat halaman dimuat
+    window.onload = function () {
+      initCloudState();
+      createBlankPaper('plain', true);
+      setTool('pencil');
+      setColor('#ef4444');
+      setStrokeSize(3);
+      setupEventListeners();
+    };
+
+    function haptic(ms = 10) {
+      if (navigator.vibrate) {
+        try { navigator.vibrate(ms); } catch (_) {}
+      }
+    }
+
+    function toggleTheme() {
+      haptic(8);
+      document.documentElement.classList.toggle('dark');
+      const isDark = document.documentElement.classList.contains('dark');
+      showToast(isDark ? 'Mode Gelap aktif' : 'Mode Terang aktif');
+    }
+
+    function toggleStylusOnly() {
+      haptic(10);
+      state.stylusOnly = !state.stylusOnly;
+      const badge = document.getElementById('stylus-badge');
+      if (state.stylusOnly) {
+        badge.textContent = 'ON';
+        badge.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-indigo-600 text-white';
+        showToast('Mode Stylus aktif: jari menggeser layar, pena mencoret.');
+      } else {
+        badge.textContent = 'OFF';
+        badge.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-slate-300 dark:bg-slate-700 text-slate-700 dark:text-slate-300';
+        showToast('Mode Stylus dimatikan: jari bisa langsung mencoret.');
+      }
+    }
+
+    // ==================== INTEGRASI DATABASE (LOKAL INSTAN + GOOGLE SPREADSHEET) ====================
+    const hasNativeGasRun = () => Boolean(window.google && google.script && google.script.run);
+
+    // IndexedDB Lokal Instan (<50ms) agar aplikasi langsung berhasil menyimpan & membuka file
+    function openLocalDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open('PensilTaDB_IbuSukma', 1);
+        req.onupgradeneeded = (e) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains('documents')) {
+            db.createObjectStore('documents', { keyPath: 'id' });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function localDbSave(record) {
+      const db = await openLocalDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('documents', 'readwrite');
+        tx.objectStore('documents').put(record);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    async function localDbList() {
+      const db = await openLocalDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('documents', 'readonly');
+        const req = tx.objectStore('documents').getAll();
+        req.onsuccess = () => {
+          const rows = (req.result || []).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+          resolve(rows);
+        };
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function localDbGet(id) {
+      const db = await openLocalDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('documents', 'readonly');
+        const req = tx.objectStore('documents').get(id);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function localDbDelete(id) {
+      const db = await openLocalDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('documents', 'readwrite');
+        tx.objectStore('documents').delete(id);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    function initCloudState() {
+      const savedAuthor = localStorage.getItem(STORAGE_KEY_AUTHOR);
+      if (savedAuthor) {
+        document.getElementById('cloud-doc-author').value = savedAuthor;
+      }
+
+      if (!localStorage.getItem(STORAGE_KEY_GAS_URL)) {
+        localStorage.setItem(STORAGE_KEY_GAS_URL, DEFAULT_GAS_URL);
+      }
+      state.gasUrl = localStorage.getItem(STORAGE_KEY_GAS_URL) || DEFAULT_GAS_URL;
+
+      const urlInput = document.getElementById('gas-url-input');
+      if (urlInput) {
+        urlInput.value = state.gasUrl;
+      }
+
+      if (hasNativeGasRun()) {
+        updateCloudStatusUI(true, 'Terhubung langsung ke Google Apps Script');
+      } else {
+        updateCloudStatusUI(true, 'Terhubung ke Web App Google Spreadsheet');
+        // Verifikasi koneksi latar belakang secara otomatis tanpa mengganggu pengguna
+        callGasBackend({ action: 'ping' })
+          .then((res) => {
+            updateCloudStatusUI(true, `Terhubung: ${res.spreadsheetName || 'Google Spreadsheet'}`);
+            const ssLink = document.getElementById('open-spreadsheet-link');
+            if (ssLink && res.spreadsheetUrl) {
+              ssLink.href = res.spreadsheetUrl;
+              ssLink.classList.remove('hidden');
+            }
+          })
+          .catch(() => {
+            updateCloudStatusUI(true, 'Siap (Penyimpanan Instan + Cloud)');
+          });
+      }
+    }
+
+    function updateCloudStatusUI(connected, labelText) {
+      state.cloudConnected = connected;
+      const dot = document.getElementById('cloud-status-dot');
+      const label = document.getElementById('cloud-conn-label');
+      if (dot) {
+        dot.className = connected
+          ? 'absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900'
+          : 'absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-slate-400 ring-2 ring-white dark:ring-slate-900';
+      }
+      if (label && labelText) {
+        label.textContent = labelText;
+      }
+    }
+
+    function openCloudSheet(defaultTab = null) {
+      const targetTab = defaultTab || 'save';
+      document.getElementById('cloud-doc-title').value = state.fileName.replace(/\.[^/.]+$/, '');
+      const saveAsNewBtn = document.getElementById('btn-save-as-new');
+      if (state.currentDocId) {
+        saveAsNewBtn.classList.remove('hidden');
+      } else {
+        saveAsNewBtn.classList.add('hidden');
+      }
+      openBottomSheet('cloud-sheet');
+      switchCloudTab(targetTab);
+    }
+
+    function switchCloudTab(tab) {
+      ['save', 'list', 'setup'].forEach(t => {
+        const panel = document.getElementById(`cloud-tab-${t}`);
+        const btn = document.getElementById(`tab-btn-${t}`);
+        if (t === tab) {
+          panel.classList.remove('hidden');
+          btn.className = 'cloud-tab-btn py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs transition';
+        } else {
+          panel.classList.add('hidden');
+          btn.className = 'cloud-tab-btn py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-400 transition';
+        }
+      });
+
+      if (tab === 'list') {
+        fetchSpreadsheetDocs();
+      }
+    }
+
+    async function callGasBackend(payloadObj) {
+      // Jalur 1: Pemanggilan langsung jika di-host di dalam Google Apps Script
+      if (hasNativeGasRun()) {
+        return new Promise((resolve, reject) => {
+          google.script.run
+            .withSuccessHandler((res) => {
+              if (res && res.status === 'error') reject(new Error(res.message));
+              else resolve(res);
+            })
+            .withFailureHandler((err) => reject(new Error(err.message || String(err))))
+            .processApiRequest(payloadObj);
+        });
+      }
+
+      // Jalur 2: Pemanggilan Web App URL dengan timeout 14 detik agar tidak hang
+      if (!state.gasUrl) {
+        throw new Error('URL Web App Google Apps Script belum diatur.');
+      }
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 14000);
+
+      let response;
+      try {
+        response = await fetch(state.gasUrl, {
+          method: 'POST',
+          redirect: 'follow',
+          signal: controller.signal,
+          headers: {
+            'Content-Type': 'text/plain;charset=utf-8'
+          },
+          body: JSON.stringify(payloadObj)
+        });
+      } catch (netErr) {
+        clearTimeout(timer);
+        if (netErr.name === 'AbortError') {
+          throw new Error('Server Google terlalu lama merespon (>14 detik). Periksa koneksi atau ulangi deployment Web App.');
+        }
+        throw new Error('Gagal menjangkau server Google. Pastikan akses Web App disetel ke "Siapa saja" (Anyone).');
+      } finally {
+        clearTimeout(timer);
+      }
+
+      if (!response.ok) {
+        throw new Error(`HTTP Error ${response.status}: Pastikan URL Web App berakhiran /exec.`);
+      }
+
+      const rawText = await response.text();
+      let data;
+      try {
+        data = JSON.parse(rawText);
+      } catch (parseErr) {
+        throw new Error('Respon server bukan JSON. Pastikan akses Web App disetel ke "Siapa saja (Anyone)".');
+      }
+
+      if (data.status === 'error') {
+        throw new Error(data.message || 'Terjadi kesalahan pada server Spreadsheet.');
+      }
+      return data;
+    }
+
+    async function saveAndTestGasUrl() {
+      const rawUrl = document.getElementById('gas-url-input').value.trim();
+      if (!rawUrl || !rawUrl.startsWith('https://script.google.com/')) {
+        showToast('Masukkan URL Web App Google Apps Script yang valid.', 'error');
+        return;
+      }
+      state.gasUrl = rawUrl;
+      localStorage.setItem(STORAGE_KEY_GAS_URL, rawUrl);
+
+      showLoading('Menghubungkan ke Spreadsheet...');
+      try {
+        const res = await callGasBackend({ action: 'ping' });
+        updateCloudStatusUI(true, `Terhubung: ${res.spreadsheetName || 'Google Spreadsheet'}`);
+        const ssLink = document.getElementById('open-spreadsheet-link');
+        if (ssLink && res.spreadsheetUrl) {
+          ssLink.href = res.spreadsheetUrl;
+          ssLink.classList.remove('hidden');
+        }
+        showToast('Berhasil terhubung ke Google Spreadsheet!');
+        switchCloudTab('save');
+      } catch (err) {
+        console.error(err);
+        updateCloudStatusUI(true, 'Mode Instan Lokal (Cloud belum terhubung)');
+        showToast(`Gagal terhubung: ${err.message}`, 'error');
+      } finally {
+        hideLoading();
+      }
+    }
+
+    // Mengemas dokumen aktif + seluruh halaman coretan menjadi JSON siap simpan
+    async function serializeCurrentDocument() {
+      const cleanPagesData = {};
+      let totalStrokes = 0;
+      for (const [pageKey, pVal] of Object.entries(state.pagesData)) {
+        const strokes = pVal.strokes || [];
+        totalStrokes += strokes.length;
+        cleanPagesData[pageKey] = { strokes };
+      }
+
+      const payload = {
+        docType: state.docType,
+        paperStyle: state.paperStyle,
+        baseWidth: state.baseWidth,
+        baseHeight: state.baseHeight,
+        totalPages: state.totalPages,
+        pagesData: cleanPagesData,
+        htmlContent: '',
+        snapshots: {}
+      };
+
+      if (state.docType === 'docx' || state.docType === 'text') {
+        payload.htmlContent = docHtmlLayer.innerHTML;
+      } else if (state.docType === 'image') {
+        payload.snapshots[1] = bgCanvas.toDataURL('image/jpeg', 0.8);
+      } else if (state.docType === 'pdf' && state.pdfDoc) {
+        payload.docType = 'cloud-snapshot';
+        for (let p = 1; p <= state.totalPages; p++) {
+          const page = await state.pdfDoc.getPage(p);
+          const vp = page.getViewport({ scale: 1.15 });
+          const tempCanvas = document.createElement('canvas');
+          tempCanvas.width = Math.round(vp.width);
+          tempCanvas.height = Math.round(vp.height);
+          await page.render({ canvasContext: tempCanvas.getContext('2d'), viewport: vp }).promise;
+          payload.snapshots[p] = tempCanvas.toDataURL('image/jpeg', 0.75);
+        }
+      } else if (state.docType === 'cloud-snapshot') {
+        payload.snapshots = state.cloudSnapshots;
+      }
+
+      return { payload, totalStrokes };
+    }
+
+    async function saveToSpreadsheet(asNewCopy = false) {
+      closeFloatingText(true);
+      const titleInput = document.getElementById('cloud-doc-title').value.trim();
+      const authorInput = document.getElementById('cloud-doc-author').value.trim() || 'Ibu Sukma';
+      const title = titleInput || state.fileName || 'Catatan PensilTa';
+
+      localStorage.setItem(STORAGE_KEY_AUTHOR, authorInput);
+      const docId = (!asNewCopy && state.currentDocId) ? state.currentDocId : `DOC-${Date.now()}`;
+
+      showLoading('Menyimpan dokumen...');
+      try {
+        const { payload, totalStrokes } = await serializeCurrentDocument();
+        const typeLabels = {
+          blank: 'Kertas',
+          pdf: 'PDF',
+          'cloud-snapshot': 'PDF/Cloud',
+          docx: 'Word',
+          image: 'Gambar',
+          text: 'Teks'
+        };
+        const tipeLabel = typeLabels[state.docType] || 'Dokumen';
+        const payloadJson = JSON.stringify(payload);
+        const nowStr = new Date().toLocaleString('id-ID');
+
+        // 1. Simpan instan ke Database Lokal (<50ms) agar selalu langsung berhasil
+        await localDbSave({
+          id: docId,
+          judul: title,
+          tipe: tipeLabel,
+          pembuat: authorInput,
+          halaman: state.totalPages,
+          coretan: totalStrokes,
+          diperbarui: nowStr,
+          timestamp: Date.now(),
+          payloadJson
+        });
+
+        state.currentDocId = docId;
+        state.fileName = title;
+        updateFileHeader(tipeLabel, title);
+
+        // 2. Jika Spreadsheet Backend aktif, sinkronkan juga ke Google Spreadsheet
+        if (hasNativeGasRun() || state.gasUrl) {
+          document.getElementById('loading-text').textContent = 'Menyinkronkan ke Google Spreadsheet...';
+          try {
+            const res = await callGasBackend({
+              action: 'save',
+              docId,
+              title,
+              docType: tipeLabel,
+              author: authorInput,
+              totalPages: state.totalPages,
+              totalStrokes,
+              payloadJson
+            });
+            updateCloudStatusUI(true, `Tersimpan di Cloud (${res.updatedAt || nowStr})`);
+            closeAllSheets();
+            showToast('Berhasil disimpan ke Google Spreadsheet!');
+          } catch (cloudErr) {
+            console.warn('Sync cloud tertunda:', cloudErr);
+            updateCloudStatusUI(true, 'Tersimpan Lokal (Cloud gagal sinkron)');
+            closeAllSheets();
+            showToast('Tersimpan di perangkat! (Sync Cloud gagal: ' + cloudErr.message + ')');
+          }
+        } else {
+          updateCloudStatusUI(true, `Tersimpan Instan (${nowStr})`);
+          closeAllSheets();
+          showToast('Berhasil disimpan!');
+        }
+      } catch (err) {
+        console.error(err);
+        showToast(`Gagal menyimpan: ${err.message}`, 'error');
+      } finally {
+        hideLoading();
+      }
+    }
+
+    async function fetchSpreadsheetDocs() {
+      const container = document.getElementById('cloud-docs-container');
+      container.innerHTML = `<div class="text-center py-6 text-xs text-slate-400">Memuat daftar dokumen...</div>`;
+
+      // Muat daftar lokal instan terlebih dahulu
+      let localDocs = [];
+      try {
+        localDocs = await localDbList();
+      } catch (_) {}
+
+      let mergedMap = new Map();
+      localDocs.forEach(d => mergedMap.set(d.id, { ...d, source: 'Lokal' }));
+
+      // Jika terhubung ke Google Spreadsheet, gabungkan dengan data Cloud
+      if (hasNativeGasRun() || state.gasUrl) {
+        try {
+          const res = await callGasBackend({ action: 'list' });
+          const cloudDocs = res.documents || [];
+          cloudDocs.forEach(d => {
+            mergedMap.set(d.id, { ...d, source: 'Spreadsheet' });
+          });
+          updateCloudStatusUI(true, `Terhubung (${cloudDocs.length} file Cloud)`);
+        } catch (err) {
+          console.warn('Gagal memuat daftar cloud:', err);
+        }
+      }
+
+      const docs = Array.from(mergedMap.values());
+      if (docs.length === 0) {
+        container.innerHTML = `<div class="text-center py-8 text-xs text-slate-400">Belum ada dokumen tersimpan.</div>`;
+        return;
+      }
+
+      container.innerHTML = '';
+      docs.forEach(doc => {
+        const card = document.createElement('div');
+        card.className = 'p-3 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-between gap-2';
+        const badgeColor = doc.source === 'Spreadsheet'
+          ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
+          : 'bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300';
+        card.innerHTML = `
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5">
+              <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${badgeColor}">${escapeHtml(doc.tipe || 'Dokumen')}</span>
+              <h4 class="text-xs font-bold text-slate-900 dark:text-white truncate">${escapeHtml(doc.judul)}</h4>
+            </div>
+            <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
+              ${escapeHtml(doc.pembuat || 'Ibu Sukma')} • ${doc.halaman || 1} hal • ${doc.coretan || 0} coretan
+            </p>
+            <p class="text-[10px] text-slate-400 mt-0.5">${escapeHtml(doc.diperbarui || '')} (${doc.source})</p>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button onclick="loadFromSpreadsheet('${doc.id}', '${doc.source}')" class="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-semibold active:scale-95 transition">
+              Buka
+            </button>
+            <button onclick="confirmDeleteFromSpreadsheet(this, '${doc.id}')" title="Hapus" class="p-1.5 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 text-xs font-semibold active:scale-95 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79"/></svg>
+            </button>
+          </div>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    async function loadFromSpreadsheet(docId, source = 'Lokal') {
+      closeAllSheets();
+      showLoading('Membuka dokumen & coretan...');
+      try {
+        let meta = null;
+        let payloadJson = null;
+
+        // Coba ambil dari lokal terlebih dahulu jika ada (super cepat)
+        const localRecord = await localDbGet(docId);
+        if (localRecord && localRecord.payloadJson) {
+          meta = localRecord;
+          payloadJson = localRecord.payloadJson;
+        } else if (hasNativeGasRun() || state.gasUrl) {
+          const res = await callGasBackend({ action: 'load', docId });
+          meta = res.metadata || {};
+          payloadJson = res.payloadJson;
+        } else {
+          throw new Error('Dokumen tidak ditemukan.');
+        }
+
+        const payload = JSON.parse(payloadJson);
+
+        state.currentDocId = docId;
+        state.fileName = meta.judul || 'Dokumen Tersimpan';
+        state.docType = payload.docType || 'blank';
+        state.paperStyle = payload.paperStyle || 'plain';
+        state.pdfDoc = null;
+        state.imageObj = null;
+        state.cloudSnapshots = payload.snapshots || {};
+        state.totalPages = payload.totalPages || 1;
+        state.currentPage = 1;
+
+        state.pagesData = {};
+        for (let p = 1; p <= state.totalPages; p++) {
+          const pData = payload.pagesData && payload.pagesData[p] ? payload.pagesData[p] : { strokes: [] };
+          state.pagesData[p] = {
+            strokes: pData.strokes || [],
+            redoStack: []
+          };
+        }
+
+        updateFileHeader(meta.tipe || 'Tersimpan', state.fileName);
+
+        if (state.docType === 'blank') {
+          bgCanvas.classList.add('hidden');
+          docHtmlLayer.classList.remove('hidden');
+          docHtmlLayer.innerHTML = '';
+          docHtmlLayer.className = 'absolute inset-0 w-full h-full bg-white pointer-events-none';
+          if (state.paperStyle === 'lined') docHtmlLayer.classList.add('paper-lined');
+          if (state.paperStyle === 'grid') docHtmlLayer.classList.add('paper-grid');
+          setupStageDimensions(payload.baseWidth || 794, payload.baseHeight || 1123);
+        } else if (state.docType === 'docx' || state.docType === 'text') {
+          bgCanvas.classList.add('hidden');
+          docHtmlLayer.classList.remove('hidden');
+          docHtmlLayer.className = state.docType === 'docx'
+            ? 'absolute inset-0 w-full bg-white p-10 sm:p-14 docx-content pointer-events-none'
+            : 'absolute inset-0 w-full bg-white p-10 sm:p-14 pointer-events-none';
+          docHtmlLayer.innerHTML = payload.htmlContent || '';
+          setupStageDimensions(payload.baseWidth || 794, payload.baseHeight || 1123);
+        } else if (state.docType === 'image' || state.docType === 'cloud-snapshot') {
+          docHtmlLayer.classList.add('hidden');
+          bgCanvas.classList.remove('hidden');
+          await renderCloudSnapshotPage(1, payload.baseWidth || 794, payload.baseHeight || 1123);
+        }
+
+        fitToViewport();
+        updatePageControls();
+        updateHistoryButtons();
+        showToast(`"${state.fileName}" berhasil dibuka!`);
+      } catch (err) {
+        console.error(err);
+        showToast(`Gagal membuka dokumen: ${err.message}`, 'error');
+      } finally {
+        hideLoading();
+      }
+    }
+
+    function renderCloudSnapshotPage(pageNum, fallbackW = 794, fallbackH = 1123) {
+      return new Promise((resolve) => {
+        const dataUrl = state.cloudSnapshots[pageNum];
+        if (!dataUrl) {
+          setupStageDimensions(fallbackW, fallbackH);
+          resolve();
+          return;
+        }
+        const img = new Image();
+        img.onload = () => {
+          bgCanvas.width = img.naturalWidth;
+          bgCanvas.height = img.naturalHeight;
+          bgCtx.clearRect(0, 0, bgCanvas.width, bgCanvas.height);
+          bgCtx.drawImage(img, 0, 0);
+          setupStageDimensions(img.naturalWidth, img.naturalHeight);
+          resolve();
+        };
+        img.onerror = () => {
+          setupStageDimensions(fallbackW, fallbackH);
+          resolve();
+        };
+        img.src = dataUrl;
+      });
+    }
+
+    function confirmDeleteFromSpreadsheet(btn, docId) {
+      if (btn.dataset.armed === 'true') {
+        deleteFromSpreadsheet(docId);
+        return;
+      }
+      btn.dataset.armed = 'true';
+      btn.textContent = 'Yakin?';
+      btn.classList.add('px-2.5', 'bg-rose-600', 'text-white');
+      setTimeout(() => {
+        if (btn && btn.isConnected) {
+          delete btn.dataset.armed;
+          btn.classList.remove('px-2.5', 'bg-rose-600', 'text-white');
+          btn.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79"/></svg>`;
+        }
+      }, 3000);
+    }
+
+    async function deleteFromSpreadsheet(docId) {
+      showLoading('Menghapus dokumen...');
+      try {
+        await localDbDelete(docId);
+        if (hasNativeGasRun() || state.gasUrl) {
+          try {
+            await callGasBackend({ action: 'delete', docId });
+          } catch (_) {}
+        }
+        if (state.currentDocId === docId) {
+          state.currentDocId = null;
+        }
+        showToast('Dokumen berhasil dihapus.');
+        await fetchSpreadsheetDocs();
+      } catch (err) {
+        showToast(`Gagal menghapus: ${err.message}`, 'error');
+      } finally {
+        hideLoading();
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // ==================== MANAJEMEN HALAMAN & RIWAYAT ====================
+    function getPageStore(pageNum = state.currentPage) {
+      if (!state.pagesData[pageNum]) {
+        state.pagesData[pageNum] = { strokes: [], redoStack: [] };
+      }
+      return state.pagesData[pageNum];
+    }
+
+    function updateHistoryButtons() {
+      const store = getPageStore();
+      const undoBtn = document.getElementById('btn-undo-top');
+      const redoBtn = document.getElementById('btn-redo-top');
+      if (undoBtn) undoBtn.disabled = store.strokes.length === 0;
+      if (redoBtn) redoBtn.disabled = store.redoStack.length === 0;
+    }
+
+    function undo() {
+      const store = getPageStore();
+      if (store.strokes.length === 0) return;
+      haptic(8);
+      store.redoStack.push(store.strokes.pop());
+      redrawAnnotations();
+      updateHistoryButtons();
+    }
+
+    function redo() {
+      const store = getPageStore();
+      if (store.redoStack.length === 0) return;
+      haptic(8);
+      store.strokes.push(store.redoStack.pop());
+      redrawAnnotations();
+      updateHistoryButtons();
+    }
+
+    function openClearModal() {
+      document.getElementById('clear-modal').classList.remove('hidden');
+    }
+
+    function closeClearModal() {
+      document.getElementById('clear-modal').classList.add('hidden');
+    }
+
+    function confirmClearPage() {
+      haptic(15);
+      const store = getPageStore();
+      store.strokes = [];
+      store.redoStack = [];
+      redrawAnnotations();
+      updateHistoryButtons();
+      closeClearModal();
+      showToast('Coretan pada halaman ini dibersihkan.');
+    }
+
+    // ==================== PENGATURAN ALAT & BOTTOM SHEET ANDROID ====================
+    function openBottomSheet(id) {
+      haptic(8);
+      closeAllSheets();
+      document.getElementById('sheet-backdrop').classList.remove('hidden');
+      document.getElementById(id).classList.remove('hidden');
+    }
+
+    function closeAllSheets() {
+      document.getElementById('sheet-backdrop').classList.add('hidden');
+      ['style-sheet', 'shape-sheet', 'export-sheet', 'more-sheet', 'cloud-sheet'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('hidden');
+      });
+    }
+
+    function setTool(toolName) {
+      haptic(6);
+      state.tool = toolName;
+      closeFloatingText(true);
+      closeAllSheets();
+
+      document.querySelectorAll('.tool-btn').forEach(btn => {
+        const t = btn.dataset.tool;
+        const isActive =
+          t === toolName ||
+          (t === 'shape' && ['line', 'arrow', 'rect', 'circle'].includes(toolName));
+
+        if (isActive) {
+          btn.classList.add('bg-indigo-100', 'dark:bg-indigo-950', 'text-indigo-700', 'dark:text-indigo-300');
+          btn.classList.remove('text-slate-600', 'dark:text-slate-400');
+        } else {
+          btn.classList.remove('bg-indigo-100', 'dark:bg-indigo-950', 'text-indigo-700', 'dark:text-indigo-300');
+          btn.classList.add('text-slate-600', 'dark:text-slate-400');
+        }
+      });
+
+      if (toolName === 'pan') annCanvas.style.cursor = 'grab';
+      else if (toolName === 'text') annCanvas.style.cursor = 'text';
+      else if (toolName === 'eraser') annCanvas.style.cursor = 'cell';
+      else annCanvas.style.cursor = 'crosshair';
+
+      if (toolName === 'highlighter' && state.strokeSize < 14) setStrokeSize(18);
+      else if (toolName === 'pencil' && state.strokeSize > 12) setStrokeSize(3);
+    }
+
+    function selectShape(shapeType) {
+      state.lastShape = shapeType;
+      setTool(shapeType);
+    }
+
+    function setColor(hex) {
+      haptic(6);
+      state.color = hex;
+      document.getElementById('active-color-dot').style.backgroundColor = hex;
+      document.getElementById('brush-preview').style.backgroundColor = hex;
+      document.getElementById('custom-color-input').value = hex;
+
+      document.querySelectorAll('#color-swatches button').forEach(btn => {
+        if (btn.dataset.color.toLowerCase() === hex.toLowerCase()) {
+          btn.classList.add('ring-2', 'ring-indigo-500');
+        } else {
+          btn.classList.remove('ring-2', 'ring-indigo-500');
+        }
+      });
+    }
+
+    function setStrokeSize(val) {
+      state.strokeSize = parseInt(val, 10);
+      document.getElementById('size-slider').value = state.strokeSize;
+      document.getElementById('size-slider-value').textContent = `${state.strokeSize} px`;
+      document.getElementById('active-size-label').textContent = `${state.strokeSize}px`;
+
+      const preview = document.getElementById('brush-preview');
+      const d = Math.max(4, Math.min(34, state.strokeSize));
+      preview.style.width = `${d}px`;
+      preview.style.height = `${d}px`;
+    }
+
+    // ==================== ZOOM & SKALA PROPORSIONAL ====================
+    function setupStageDimensions(width, height) {
+      state.baseWidth = Math.round(width);
+      state.baseHeight = Math.round(height);
+
+      docStage.style.width = `${state.baseWidth}px`;
+      docStage.style.height = `${state.baseHeight}px`;
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      annCanvas.width = Math.round(state.baseWidth * dpr);
+      annCanvas.height = Math.round(state.baseHeight * dpr);
+      annCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      applyZoom(state.zoom);
+      redrawAnnotations();
+    }
+
+    function applyZoom(newZoom) {
+      state.zoom = Math.max(0.3, Math.min(3.0, newZoom));
+      docStage.style.transform = `scale(${state.zoom})`;
+      stageOuter.style.width = `${Math.round(state.baseWidth * state.zoom)}px`;
+      stageOuter.style.height = `${Math.round(state.baseHeight * state.zoom)}px`;
+      document.getElementById('zoom-label').textContent = `${Math.round(state.zoom * 100)}%`;
+    }
+
+    function adjustZoom(delta) {
+      haptic(5);
+      applyZoom(state.zoom + delta);
+    }
+
+    function fitToViewport() {
+      const padX = window.innerWidth < 640 ? 20 : 56;
+      const availWidth = viewport.clientWidth - padX;
+      const idealZoom = Math.min(1.15, Math.max(0.35, availWidth / state.baseWidth));
+      applyZoom(idealZoom);
+    }
+
+    // ==================== PEMBUATAN KERTAS KOSONG ====================
+    function createBlankPaper(style = 'plain', silent = false) {
+      state.currentDocId = null;
+      state.docType = 'blank';
+      state.paperStyle = style;
+      state.pdfDoc = null;
+      state.imageObj = null;
+      state.cloudSnapshots = {};
+      state.totalPages = 1;
+      state.currentPage = 1;
+      state.pagesData = { 1: { strokes: [], redoStack: [] } };
+
+      const styleNames = { plain: 'Kertas Polos (A4)', lined: 'Kertas Bergaris (A4)', grid: 'Kertas Kotak (A4)' };
+      state.fileName = styleNames[style] || 'Kertas Kosong (A4)';
+      updateFileHeader('Kertas', state.fileName);
+
+      bgCanvas.classList.add('hidden');
+      docHtmlLayer.classList.remove('hidden');
+      docHtmlLayer.innerHTML = '';
+      docHtmlLayer.className = 'absolute inset-0 w-full h-full bg-white pointer-events-none';
+      if (style === 'lined') docHtmlLayer.classList.add('paper-lined');
+      if (style === 'grid') docHtmlLayer.classList.add('paper-grid');
+
+      setupStageDimensions(794, 1123);
+      fitToViewport();
+      updatePageControls();
+      updateHistoryButtons();
+      if (!silent) showToast(`${state.fileName} siap dicoret!`);
+    }
+
+    // ==================== PEMUATAN BERBAGAI JENIS FILE LOKAL ====================
+    async function handleFileUpload(file) {
+      if (!file) return;
+      const ext = file.name.split('.').pop().toLowerCase();
+
+      state.currentDocId = null; // File lokal baru belum punya ID cloud
+      showLoading(`Membuka ${file.name}...`);
+      try {
+        if (ext === 'pdf') {
+          await loadPDF(file);
+        } else if (ext === 'docx') {
+          await loadWordDocx(file);
+        } else if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'].includes(ext)) {
+          await loadImageFile(file);
+        } else if (['txt', 'md', 'csv', 'json', 'log'].includes(ext)) {
+          await loadTextFile(file);
+        } else {
+          showToast('Format file belum didukung. Gunakan PDF, DOCX, Gambar, atau Teks.', 'error');
+        }
+      } catch (err) {
+        console.error('Gagal memuat file:', err);
+        showToast('Terjadi kesalahan saat membaca file. Pastikan file tidak rusak.', 'error');
+      } finally {
+        hideLoading();
+      }
+    }
+
+    async function loadPDF(file) {
+      const arrayBuffer = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+
+      state.docType = 'pdf';
+      state.pdfDoc = pdf;
+      state.fileName = file.name;
+      state.totalPages = pdf.numPages;
+      state.currentPage = 1;
+      state.pagesData = {};
+
+      updateFileHeader('PDF', file.name);
+      docHtmlLayer.classList.add('hidden');
+      bgCanvas.classList.remove('hidden');
+
+      await renderPDFPage(1);
+      fitToViewport();
+      updatePageControls();
+      showToast(`PDF dimuat (${pdf.numPages} halaman).`);
+    }
+
+    async function renderPDFPage(pageNum) {
+      const page = await state.pdfDoc.getPage(pageNum);
+      const baseViewport = page.getViewport({ scale: 1.5 });
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const renderViewport = page.getViewport({ scale: 1.5 * dpr });
+
+      bgCanvas.width = Math.round(renderViewport.width);
+      bgCanvas.height = Math.round(renderViewport.height);
+
+      await page.render({
+        canvasContext: bgCtx,
+        viewport: renderViewport
+      }).promise;
+
+      setupStageDimensions(baseViewport.width, baseViewport.height);
+      updatePageControls();
+      updateHistoryButtons();
+    }
+
+    async function loadWordDocx(file) {
+      const arrayBuffer = await file.arrayBuffer();
+      const result = await mammoth.convertToHtml({ arrayBuffer });
+
+      state.docType = 'docx';
+      state.pdfDoc = null;
+      state.fileName = file.name;
+      state.totalPages = 1;
+      state.currentPage = 1;
+      state.pagesData = { 1: { strokes: [], redoStack: [] } };
+
+      updateFileHeader('Word', file.name);
+      bgCanvas.classList.add('hidden');
+      docHtmlLayer.classList.remove('hidden');
+      docHtmlLayer.className = 'absolute inset-0 w-full bg-white p-10 sm:p-14 docx-content pointer-events-none';
+      docHtmlLayer.innerHTML = result.value || '<p class="text-slate-400 italic">(Dokumen Word kosong)</p>';
+
+      docStage.style.width = '794px';
+      docStage.style.height = 'auto';
+      docHtmlLayer.style.position = 'relative';
+      const contentHeight = Math.max(1123, docHtmlLayer.scrollHeight + 40);
+      docHtmlLayer.style.position = 'absolute';
+
+      setupStageDimensions(794, contentHeight);
+      fitToViewport();
+      updatePageControls();
+      updateHistoryButtons();
+      showToast('Dokumen Word berhasil dimuat dan siap dicoret!');
+    }
+
+    async function loadImageFile(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            state.docType = 'image';
+            state.imageObj = img;
+            state.pdfDoc = null;
+            state.fileName = file.name;
+            state.totalPages = 1;
+            state.currentPage = 1;
+            state.pagesData = { 1: { strokes: [], redoStack: [] } };
+
+            updateFileHeader('Gambar', file.name);
+            docHtmlLayer.classList.add('hidden');
+            bgCanvas.classList.remove('hidden');
+
+            const maxDim = 1400;
+            let w = img.naturalWidth;
+            let h = img.naturalHeight;
+            if (w > maxDim || h > maxDim) {
+              const ratio = Math.min(maxDim / w, maxDim / h);
+              w = Math.round(w * ratio);
+              h = Math.round(h * ratio);
+            }
+
+            bgCanvas.width = w;
+            bgCanvas.height = h;
+            bgCtx.clearRect(0, 0, w, h);
+            bgCtx.drawImage(img, 0, 0, w, h);
+
+            setupStageDimensions(w, h);
+            fitToViewport();
+            updatePageControls();
+            updateHistoryButtons();
+            showToast('Gambar berhasil dimuat!');
+            resolve();
+          };
+          img.onerror = reject;
+          img.src = e.target.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function loadTextFile(file) {
+      const text = await file.text();
+      state.docType = 'text';
+      state.pdfDoc = null;
+      state.fileName = file.name;
+      state.totalPages = 1;
+      state.currentPage = 1;
+      state.pagesData = { 1: { strokes: [], redoStack: [] } };
+
+      updateFileHeader('Teks', file.name);
+      bgCanvas.classList.add('hidden');
+      docHtmlLayer.classList.remove('hidden');
+      docHtmlLayer.className = 'absolute inset-0 w-full bg-white p-10 sm:p-14 pointer-events-none';
+
+      const pre = document.createElement('pre');
+      pre.className = 'whitespace-pre-wrap break-words font-mono text-sm leading-relaxed text-slate-800';
+      pre.textContent = text || '(File teks kosong)';
+      docHtmlLayer.innerHTML = '';
+      docHtmlLayer.appendChild(pre);
+
+      docStage.style.width = '794px';
+      docStage.style.height = 'auto';
+      docHtmlLayer.style.position = 'relative';
+      const contentHeight = Math.max(1123, docHtmlLayer.scrollHeight + 40);
+      docHtmlLayer.style.position = 'absolute';
+
+      setupStageDimensions(794, contentHeight);
+      fitToViewport();
+      updatePageControls();
+      updateHistoryButtons();
+      showToast('File teks berhasil dimuat!');
+    }
+
+    function updateFileHeader(badgeText, fileName) {
+      const badgeEl = document.getElementById('file-type-badge');
+      const nameEl = document.getElementById('file-name-display');
+      if (badgeEl) badgeEl.textContent = badgeText;
+      if (nameEl) nameEl.textContent = fileName;
+    }
+
+    function updatePageControls() {
+      const pageControls = document.getElementById('page-controls');
+      const indicator = document.getElementById('page-indicator');
+      const prevBtn = document.getElementById('btn-prev-page');
+      const nextBtn = document.getElementById('btn-next-page');
+
+      if (indicator) indicator.textContent = `${state.currentPage} / ${state.totalPages}`;
+      if (prevBtn) prevBtn.disabled = state.currentPage <= 1;
+      if (nextBtn) nextBtn.disabled = state.currentPage >= state.totalPages;
+      if (pageControls) {
+        if (state.totalPages <= 1) pageControls.classList.add('opacity-60');
+        else pageControls.classList.remove('opacity-60');
+      }
+    }
+
+    async function changePage(delta) {
+      const targetPage = state.currentPage + delta;
+      if (targetPage < 1 || targetPage > state.totalPages) return;
+      haptic(8);
+      closeFloatingText(true);
+      state.currentPage = targetPage;
+
+      if (state.docType === 'pdf' && state.pdfDoc) {
+        await renderPDFPage(targetPage);
+      } else if (state.docType === 'cloud-snapshot') {
+        await renderCloudSnapshotPage(targetPage, state.baseWidth, state.baseHeight);
+      } else {
+        redrawAnnotations();
+        updatePageControls();
+        updateHistoryButtons();
+      }
+    }
+
+    // ==================== ENGINE MENGGAMBAR & MULTI-TOUCH ANDROID ====================
+    function getPointerCoords(e) {
+      const rect = annCanvas.getBoundingClientRect();
+      const x = (e.clientX - rect.left) / state.zoom;
+      const y = (e.clientY - rect.top) / state.zoom;
+      return { x, y, pressure: e.pressure || 0.5 };
+    }
+
+    function getPinchMetrics() {
+      const pts = Array.from(state.activePointers.values());
+      const dx = pts[0].x - pts[1].x;
+      const dy = pts[0].y - pts[1].y;
+      return {
+        dist: Math.hypot(dx, dy),
+        midX: (pts[0].x + pts[1].x) / 2,
+        midY: (pts[0].y + pts[1].y) / 2
+      };
+    }
+
+    function onPointerDown(e) {
+      closeAllSheets();
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+
+      state.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
+      try { annCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+
+      if (state.activePointers.size === 2) {
+        if (state.isDrawing && state.currentStroke && state.currentStroke.points.length <= 6) {
+          state.isDrawing = false;
+          state.currentStroke = null;
+          redrawAnnotations();
+        }
+        state.isPanning = false;
+        state.isPinching = true;
+        const m = getPinchMetrics();
+        state.pinchStartDist = Math.max(10, m.dist);
+        state.pinchStartZoom = state.zoom;
+        state.pinchStartMid = { x: m.midX, y: m.midY };
+        state.pinchStartScroll = { left: viewport.scrollLeft, top: viewport.scrollTop };
+        return;
+      }
+
+      if (state.activePointers.size > 2) return;
+
+      const isFingerPan = state.stylusOnly && e.pointerType === 'touch';
+      if (state.tool === 'pan' || isFingerPan) {
+        state.isPanning = true;
+        annCanvas.style.cursor = 'grabbing';
+        state.panStart = {
+          x: e.clientX,
+          y: e.clientY,
+          scrollLeft: viewport.scrollLeft,
+          scrollTop: viewport.scrollTop
+        };
+        return;
+      }
+
+      const pt = getPointerCoords(e);
+
+      if (state.tool === 'text') {
+        e.preventDefault();
+        openFloatingText(pt.x, pt.y);
+        return;
+      }
+
+      state.isDrawing = true;
+      const isShape = ['line', 'arrow', 'rect', 'circle'].includes(state.tool);
+      const dynamicSize =
+        e.pointerType === 'pen' && e.pressure > 0
+          ? Math.max(1, state.strokeSize * (0.65 + e.pressure * 0.7))
+          : state.strokeSize;
+
+      state.currentStroke = {
+        type: state.tool,
+        color: state.color,
+        size: dynamicSize,
+        opacity: state.tool === 'highlighter' ? 0.35 : 1,
+        points: [pt],
+        start: pt,
+        end: pt
+      };
+
+      if (!isShape) {
+        redrawAnnotations(state.currentStroke);
+      }
+    }
+
+    function onPointerMove(e) {
+      if (state.activePointers.has(e.pointerId)) {
+        state.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
+      }
+
+      if (state.isPinching && state.activePointers.size === 2) {
+        const m = getPinchMetrics();
+        const scaleRatio = m.dist / state.pinchStartDist;
+        applyZoom(state.pinchStartZoom * scaleRatio);
+
+        const dx = m.midX - state.pinchStartMid.x;
+        const dy = m.midY - state.pinchStartMid.y;
+        viewport.scrollLeft = state.pinchStartScroll.left - dx;
+        viewport.scrollTop = state.pinchStartScroll.top - dy;
+        return;
+      }
+
+      if (state.isPanning) {
+        const dx = e.clientX - state.panStart.x;
+        const dy = e.clientY - state.panStart.y;
+        viewport.scrollLeft = state.panStart.scrollLeft - dx;
+        viewport.scrollTop = state.panStart.scrollTop - dy;
+        return;
+      }
+
+      if (!state.isDrawing || !state.currentStroke) return;
+      const pt = getPointerCoords(e);
+
+      const isShape = ['line', 'arrow', 'rect', 'circle'].includes(state.currentStroke.type);
+      if (isShape) {
+        state.currentStroke.end = pt;
+      } else {
+        state.currentStroke.points.push(pt);
+      }
+
+      redrawAnnotations(state.currentStroke);
+    }
+
+    function onPointerUp(e) {
+      state.activePointers.delete(e.pointerId);
+
+      if (state.isPinching) {
+        if (state.activePointers.size < 2) state.isPinching = false;
+        return;
+      }
+
+      if (state.isPanning) {
+        state.isPanning = false;
+        annCanvas.style.cursor = state.tool === 'pan' ? 'grab' : 'crosshair';
+        return;
+      }
+
+      if (!state.isDrawing || !state.currentStroke) return;
+      state.isDrawing = false;
+
+      const store = getPageStore();
+      store.strokes.push(state.currentStroke);
+      store.redoStack = [];
+      state.currentStroke = null;
+
+      redrawAnnotations();
+      updateHistoryButtons();
+    }
+
+    let pendingTextCoords = null;
+
+    function openFloatingText(x, y) {
+      closeFloatingText(true);
+      pendingTextCoords = { x, y };
+      textInput.value = '';
+      textInput.style.left = `${x}px`;
+      textInput.style.top = `${Math.max(0, y - 14)}px`;
+      textInput.style.color = state.color;
+      textInput.style.fontSize = `${Math.max(14, state.strokeSize * 4)}px`;
+      textInput.classList.remove('hidden');
+      setTimeout(() => textInput.focus(), 10);
+    }
+
+    function closeFloatingText(commit = true) {
+      if (textInput.classList.contains('hidden')) return;
+      const val = textInput.value.trim();
+      if (commit && val && pendingTextCoords) {
+        const store = getPageStore();
+        store.strokes.push({
+          type: 'text',
+          text: val,
+          x: pendingTextCoords.x,
+          y: pendingTextCoords.y,
+          color: state.color,
+          fontSize: Math.max(14, state.strokeSize * 4)
+        });
+        store.redoStack = [];
+        redrawAnnotations();
+        updateHistoryButtons();
+      }
+      textInput.classList.add('hidden');
+      pendingTextCoords = null;
+    }
+
+    function redrawAnnotations(previewStroke = null, targetCtx = annCtx, strokesList = null) {
+      const ctx = targetCtx;
+      ctx.clearRect(0, 0, state.baseWidth, state.baseHeight);
+
+      const strokes = strokesList || getPageStore().strokes;
+      for (const s of strokes) {
+        drawSingleStroke(ctx, s);
+      }
+      if (previewStroke) {
+        drawSingleStroke(ctx, previewStroke);
+      }
+    }
+
+    function drawSingleStroke(ctx, s) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      if (s.type === 'eraser') {
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.strokeStyle = 'rgba(0,0,0,1)';
+        ctx.lineWidth = Math.max(12, s.size * 3);
+        drawSmoothPath(ctx, s.points);
+      } else if (s.type === 'pencil' || s.type === 'highlighter') {
+        ctx.globalAlpha = s.opacity ?? 1;
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = s.size;
+        if (s.type === 'highlighter') ctx.lineCap = 'butt';
+        drawSmoothPath(ctx, s.points);
+      } else if (s.type === 'line') {
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = s.size;
+        ctx.beginPath();
+        ctx.moveTo(s.start.x, s.start.y);
+        ctx.lineTo(s.end.x, s.end.y);
+        ctx.stroke();
+      } else if (s.type === 'arrow') {
+        ctx.strokeStyle = s.color;
+        ctx.fillStyle = s.color;
+        ctx.lineWidth = s.size;
+        const headLen = Math.max(12, s.size * 4);
+        const angle = Math.atan2(s.end.y - s.start.y, s.end.x - s.start.x);
+        ctx.beginPath();
+        ctx.moveTo(s.start.x, s.start.y);
+        ctx.lineTo(s.end.x, s.end.y);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(s.end.x, s.end.y);
+        ctx.lineTo(
+          s.end.x - headLen * Math.cos(angle - Math.PI / 6),
+          s.end.y - headLen * Math.sin(angle - Math.PI / 6)
+        );
+        ctx.lineTo(
+          s.end.x - headLen * Math.cos(angle + Math.PI / 6),
+          s.end.y - headLen * Math.sin(angle + Math.PI / 6)
+        );
+        ctx.closePath();
+        ctx.fill();
+      } else if (s.type === 'rect') {
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = s.size;
+        ctx.strokeRect(s.start.x, s.start.y, s.end.x - s.start.x, s.end.y - s.start.y);
+      } else if (s.type === 'circle') {
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = s.size;
+        const rx = Math.abs(s.end.x - s.start.x) / 2;
+        const ry = Math.abs(s.end.y - s.start.y) / 2;
+        const cx = (s.start.x + s.end.x) / 2;
+        const cy = (s.start.y + s.end.y) / 2;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (s.type === 'text') {
+        ctx.fillStyle = s.color;
+        ctx.font = `600 ${s.fontSize}px Inter, sans-serif`;
+        ctx.textBaseline = 'middle';
+        ctx.fillText(s.text, s.x, s.y);
+      }
+
+      ctx.restore();
+    }
+
+    function drawSmoothPath(ctx, points) {
+      if (!points || points.length === 0) return;
+      ctx.beginPath();
+      if (points.length === 1) {
+        ctx.arc(points[0].x, points[0].y, ctx.lineWidth / 2, 0, Math.PI * 2);
+        ctx.fillStyle = ctx.strokeStyle;
+        ctx.fill();
+        return;
+      }
+      ctx.moveTo(points[0].x, points[0].y);
+      for (let i = 1; i < points.length - 1; i++) {
+        const midX = (points[i].x + points[i + 1].x) / 2;
+        const midY = (points[i].y + points[i + 1].y) / 2;
+        ctx.quadraticCurveTo(points[i].x, points[i].y, midX, midY);
+      }
+      const last = points[points.length - 1];
+      ctx.lineTo(last.x, last.y);
+      ctx.stroke();
+    }
+
+    // ==================== EKSPOR (PNG & PDF) ====================
+    async function renderCompositeCanvasForCurrentPage() {
+      const exportScale = 2;
+      const outCanvas = document.createElement('canvas');
+      outCanvas.width = Math.round(state.baseWidth * exportScale);
+      outCanvas.height = Math.round(state.baseHeight * exportScale);
+      const outCtx = outCanvas.getContext('2d');
+
+      outCtx.fillStyle = '#ffffff';
+      outCtx.fillRect(0, 0, outCanvas.width, outCanvas.height);
+
+      if (state.docType === 'pdf' || state.docType === 'image' || state.docType === 'cloud-snapshot') {
+        outCtx.drawImage(bgCanvas, 0, 0, outCanvas.width, outCanvas.height);
+      } else {
+        const htmlSnap = await html2canvas(docHtmlLayer, {
+          scale: exportScale,
+          width: state.baseWidth,
+          height: state.baseHeight,
+          backgroundColor: '#ffffff',
+          useCORS: true
+        });
+        outCtx.drawImage(htmlSnap, 0, 0, outCanvas.width, outCanvas.height);
+      }
+
+      const annTemp = document.createElement('canvas');
+      annTemp.width = outCanvas.width;
+      annTemp.height = outCanvas.height;
+      const annTempCtx = annTemp.getContext('2d');
+      annTempCtx.setTransform(exportScale, 0, 0, exportScale, 0, 0);
+      redrawAnnotations(null, annTempCtx, getPageStore().strokes);
+
+      outCtx.drawImage(annTemp, 0, 0);
+      return outCanvas;
+    }
+
+    async function exportCurrentAsPNG() {
+      closeFloatingText(true);
+      showLoading('Menyiapkan gambar PNG...');
+      try {
+        const canvas = await renderCompositeCanvasForCurrentPage();
+        const link = document.createElement('a');
+        const cleanName = state.fileName.replace(/\.[^/.]+$/, '');
+        link.download = `${cleanName}_coretan_hal${state.currentPage}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        showToast('Gambar PNG berhasil diunduh!');
+      } catch (err) {
+        console.error(err);
+        showToast('Gagal mengekspor PNG.', 'error');
+      } finally {
+        hideLoading();
+      }
+    }
+
+    async function exportAllAsPDF() {
+      closeFloatingText(true);
+      showLoading('Menyusun file PDF...');
+      try {
+        const { jsPDF } = window.jspdf;
+        const cleanName = state.fileName.replace(/\.[^/.]+$/, '');
+
+        if (state.docType === 'pdf' && state.pdfDoc) {
+          let pdfOut = null;
+          for (let p = 1; p <= state.totalPages; p++) {
+            document.getElementById('loading-text').textContent = `Mengekspor halaman ${p} dari ${state.totalPages}...`;
+            const page = await state.pdfDoc.getPage(p);
+            const vp = page.getViewport({ scale: 1.5 });
+            const scaleFactor = 1.5;
+
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = Math.round(vp.width * scaleFactor);
+            tempCanvas.height = Math.round(vp.height * scaleFactor);
+            const tCtx = tempCanvas.getContext('2d');
+
+            await page.render({
+              canvasContext: tCtx,
+              viewport: page.getViewport({ scale: 1.5 * scaleFactor })
+            }).promise;
+
+            const strokes = getPageStore(p).strokes;
+            if (strokes.length > 0) {
+              const annTemp = document.createElement('canvas');
+              annTemp.width = tempCanvas.width;
+              annTemp.height = tempCanvas.height;
+              const aCtx = annTemp.getContext('2d');
+              aCtx.setTransform(scaleFactor, 0, 0, scaleFactor, 0, 0);
+              for (const s of strokes) drawSingleStroke(aCtx, s);
+              tCtx.drawImage(annTemp, 0, 0);
+            }
+
+            const imgData = tempCanvas.toDataURL('image/jpeg', 0.92);
+            const orientation = vp.width > vp.height ? 'l' : 'p';
+            if (p === 1) {
+              pdfOut = new jsPDF({ orientation, unit: 'px', format: [vp.width, vp.height] });
+            } else {
+              pdfOut.addPage([vp.width, vp.height], orientation);
+            }
+            pdfOut.addImage(imgData, 'JPEG', 0, 0, vp.width, vp.height);
+          }
+          pdfOut.save(`${cleanName}_coretan.pdf`);
+        } else if (state.docType === 'cloud-snapshot' && state.totalPages > 1) {
+          let pdfOut = null;
+          for (let p = 1; p <= state.totalPages; p++) {
+            document.getElementById('loading-text').textContent = `Mengekspor halaman ${p} dari ${state.totalPages}...`;
+            await renderCloudSnapshotPage(p, state.baseWidth, state.baseHeight);
+            state.currentPage = p;
+            const canvas = await renderCompositeCanvasForCurrentPage();
+            const imgData = canvas.toDataURL('image/jpeg', 0.92);
+            const orientation = state.baseWidth > state.baseHeight ? 'l' : 'p';
+            if (p === 1) {
+              pdfOut = new jsPDF({ orientation, unit: 'px', format: [state.baseWidth, state.baseHeight] });
+            } else {
+              pdfOut.addPage([state.baseWidth, state.baseHeight], orientation);
+            }
+            pdfOut.addImage(imgData, 'JPEG', 0, 0, state.baseWidth, state.baseHeight);
+          }
+          pdfOut.save(`${cleanName}_coretan.pdf`);
+        } else {
+          const canvas = await renderCompositeCanvasForCurrentPage();
+          const imgData = canvas.toDataURL('image/jpeg', 0.94);
+          const orientation = state.baseWidth > state.baseHeight ? 'l' : 'p';
+          const pdfOut = new jsPDF({
+            orientation,
+            unit: 'px',
+            format: [state.baseWidth, state.baseHeight]
+          });
+          pdfOut.addImage(imgData, 'JPEG', 0, 0, state.baseWidth, state.baseHeight);
+          pdfOut.save(`${cleanName}_coretan.pdf`);
+        }
+
+        showToast('File PDF berhasil disimpan!');
+      } catch (err) {
+        console.error(err);
+        showToast('Gagal menyimpan PDF.', 'error');
+      } finally {
+        hideLoading();
+      }
+    }
+
+    // ==================== EVENT LISTENERS & SHORTCUTS ====================
+    function setupEventListeners() {
+      annCanvas.addEventListener('pointerdown', onPointerDown);
+      annCanvas.addEventListener('pointermove', onPointerMove);
+      annCanvas.addEventListener('pointerup', onPointerUp);
+      annCanvas.addEventListener('pointercancel', onPointerUp);
+
+      textInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') closeFloatingText(true);
+        if (e.key === 'Escape') closeFloatingText(false);
+      });
+      textInput.addEventListener('blur', () => closeFloatingText(true));
+
+      fileInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) {
+          handleFileUpload(e.target.files[0]);
+          fileInput.value = '';
+        }
+      });
+
+      let dragCounter = 0;
+      const dropOverlay = document.getElementById('drop-overlay');
+      window.addEventListener('dragenter', (e) => {
+        e.preventDefault();
+        dragCounter++;
+        dropOverlay.classList.remove('hidden');
+      });
+      window.addEventListener('dragleave', (e) => {
+        e.preventDefault();
+        dragCounter--;
+        if (dragCounter <= 0) {
+          dragCounter = 0;
+          dropOverlay.classList.add('hidden');
+        }
+      });
+      window.addEventListener('dragover', (e) => e.preventDefault());
+      window.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dragCounter = 0;
+        dropOverlay.classList.add('hidden');
+        if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+          handleFileUpload(e.dataTransfer.files[0]);
+        }
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (document.activeElement === textInput) return;
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+          e.preventDefault();
+          e.shiftKey ? redo() : undo();
+        } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+          e.preventDefault();
+          redo();
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        fitToViewport();
+      });
+    }
+
+    // ==================== UTILITAS UI ====================
+    function showLoading(text = 'Memproses...') {
+      document.getElementById('loading-text').textContent = text;
+      document.getElementById('loading-overlay').classList.remove('hidden');
+    }
+
+    function hideLoading() {
+      document.getElementById('loading-overlay').classList.add('hidden');
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const bg =
+        type === 'error'
+          ? 'bg-rose-600 text-white'
+          : 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900';
+      toast.className = `${bg} px-4 py-2.5 rounded-full shadow-xl text-xs font-medium toast-enter whitespace-nowrap`;
+      toast.textContent = message;
+      container.innerHTML = '';
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => toast.remove(), 250);
+      }, 2800);
+    }
+  </script>
+</body>
+</html>
